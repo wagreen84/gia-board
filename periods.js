@@ -74,7 +74,11 @@
     if (start && start < since) return true;
     return false;
   }
-  function monthWeeks(year, month, asOf) {
+  function monthWeeks(year, month, asOf, since) {
+    /* True Mon-Sun weeks that overlap this month (Bill, Dec 4 2026).
+       Do not clip to the month: a week that spans two months is labelled
+       "Nov 30-Dec 6", not "Dec 1-6". If Monday is before history.since,
+       start (and the key) stay clipped so pre-history days are not shown. */
     var first = fromParts(year, month, 1);
     var lastN = lastDay(year, month);
     var last = fromParts(year, month, lastN);
@@ -87,10 +91,10 @@
       var monday = new Date(cursor.getTime());
       var sunday = new Date(cursor.getTime());
       sunday.setDate(monday.getDate() + 6);
-      var clipStart = monday < first ? first : monday;
-      var clipEnd = sunday > last ? last : sunday;
-      var start = ymd(clipStart);
-      var end = ymd(clipEnd);
+      var start = ymd(monday);
+      var end = ymd(sunday);
+      if (since && end < since) { cursor.setDate(cursor.getDate() + 7); continue; }
+      if (since && start < since) start = since;
       if (asOf && start > asOf) break;
       out.push({
         key: "w" + start,
@@ -100,7 +104,7 @@
         start: start,
         end: end,
         final: !!(asOf && end < asOf),
-        year: +start.slice(0, 4)
+        year: year
       });
       cursor.setDate(cursor.getDate() + 7);
     }
@@ -141,7 +145,7 @@
         start: ym + "-01", end: ym + "-" + pad(lastDay(yy, mm)), final: true, year: yy
       };
     });
-    periods = periods.concat(monthWeeks(y, m, day));
+    periods = periods.concat(monthWeeks(y, m, day, since));
     periods.push({
       key: "month", group: "monthToDate",
       label: MONTHS[m - 1] + " so far", short: SHORT[m - 1] + " total",
@@ -182,8 +186,7 @@
       var endDt = new Date(startDt.getTime());
       endDt.setDate(startDt.getDate() + add);
       var end = ymd(endDt);
-      var sameMonth = ws.slice(0, 7) === end.slice(0, 7);
-      if (sameMonth && ws <= asOf && ws >= since) {
+      if (ws <= asOf && end >= since) {
         var short = rangeShort(ws, end);
         out.push({
           key: "week", group: "week", label: "Week of " + short, short: short,
